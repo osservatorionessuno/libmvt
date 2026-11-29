@@ -184,19 +184,16 @@ enum class DetectionType(
     ),
     DEVICE_ADMIN(
         "device_admin",
-        AlertLevel.INFO,
+        AlertLevel.HIGH,
         "mvt_device_admin_title",
         "mvt_device_admin_message",
     ),
-    /** An accessibility service enabled on the device, from dumpsys device_policy. */
     DEVICE_POLICY_ACCESSIBILITY(
         "device_policy_accessibility",
-        AlertLevel.MEDIUM,
+        AlertLevel.HIGH,
         "mvt_device_policy_accessibility_title",
         "mvt_device_policy_accessibility_message",
     ),
-
-    /** A module failed on an artifact, so that artifact was not analysed. */
     ARTIFACT_PARSE_FAILED(
         "artifact_parse_failed",
         AlertLevel.INFO,
