@@ -1,6 +1,5 @@
 plugins {
-    alias(libs.plugins.kotlin.jvm)
-    application
+    alias(libs.plugins.kotlin.multiplatform)
 }
 
 group = "org.osservatorionessuno"
@@ -14,31 +13,71 @@ repositories {
     maven("https://jitpack.io")
 }
 
-dependencies {
-    // https://github.com/rednaga/axmlprinter — JitPack: v1.0.0 ok; v2.0.0 tag currently fails to build there
-    implementation(libs.axmlprinter)
-    // https://android.googlesource.com/platform/tools/apksig/ (published as com.android.tools.build:apksig)
-    implementation(libs.apksig)
-    implementation(libs.org.json)
-    implementation(libs.ahocorasick)
-    implementation(libs.gson)
-    implementation(libs.snakeyaml)
-    implementation(libs.kotlinx.cli)
-    implementation(libs.protobuf.javalite)
-    implementation(libs.commons.compress)
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
-}
+kotlin {
+    jvm {
+        compilations.all {
+            compileTaskProvider.configure {
+                compilerOptions {
+                    jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+                }
+            }
+        }
+        testRuns["test"].executionTask.configure {
+            useJUnitPlatform()
+            testLogging {
+                showStandardStreams = true
+            }
+        }
+        binaries {
+            executable {
+                mainClass.set("org.osservatorionessuno.Main")
+            }
+        }
+    }
 
-application {
-    mainClass.set("org.osservatorionessuno.Main")
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "libmvt"
+            isStatic = true
+        }
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
+        val jvmMain by getting {
+            dependencies {
+                implementation(libs.axmlprinter)
+                implementation(libs.apksig)
+                implementation(libs.org.json)
+                implementation(libs.gson)
+                implementation(libs.snakeyaml)
+                implementation(libs.kotlinx.cli)
+                implementation(libs.protobuf.javalite)
+                implementation(libs.commons.compress)
+            }
+            kotlin.srcDir(
+                files(generatedSourcesDir).builtBy("generateBuildInfo"),
+            )
+        }
+        val jvmTest by getting {
+            dependencies {
+                implementation(libs.junit.jupiter)
+                runtimeOnly(libs.junit.platform.launcher)
+            }
+        }
+        // iosMain / iosArm64Main / iosSimulatorArm64Main come from the default hierarchy.
+    }
 }
 
 val generateBuildInfo = tasks.register("generateBuildInfo") {
     outputs.dir(generatedSourcesDir)
-
     val outputDir = generatedSourcesDir.get().asFile
-
+    val projectName = project.name
+    val projectVersion = project.version.toString()
     doLast {
         val pkg = "org.osservatorionessuno"
         val pkgPath = pkg.replace('.', '/')
@@ -49,41 +88,29 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
             package $pkg
 
             object BuildInfo {
-                const val NAME = "${project.name}"
-                const val VERSION = "${project.version}"
+                const val NAME = "$projectName"
+                const val VERSION = "$projectVersion"
             }
             """.trimIndent(),
         )
     }
 }
 
-kotlin {
-    jvmToolchain(17)
-    sourceSets.main {
-        // Tell Gradle which task produces this directory to avoid implicit-dependency validation errors.
-        kotlin.srcDir(
-            files(generatedSourcesDir).builtBy(generateBuildInfo),
-        )
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+    if (name.contains("jvm", ignoreCase = true) && name.contains("Main", ignoreCase = true)) {
+        dependsOn(generateBuildInfo)
     }
 }
 
-tasks.compileKotlin {
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
+}
+
+tasks.named<Jar>("jvmJar") {
     dependsOn(generateBuildInfo)
-}
-
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-tasks.named<Jar>("sourcesJar") {
-    dependsOn(generateBuildInfo)
-}
-
-tasks.jar {
     manifest {
         attributes(
-            "Implementation-Title" to name,
+            "Implementation-Title" to project.name,
             "Implementation-Version" to version,
         )
     }
@@ -94,10 +121,6 @@ tasks.withType<AbstractArchiveTask>().configureEach {
     isReproducibleFileOrder = true
 }
 
-tasks.test {
-    useJUnitPlatform()
-    testLogging {
-        showStandardStreams = true
-    }
+tasks.named("check") {
+    dependsOn("jvmTest")
 }
-

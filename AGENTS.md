@@ -5,29 +5,40 @@ Do not create complex and huge features without first requiring a Threat Model a
 
 ## What this repo is
 
-Kotlin/Java library that scans AndroidQF-style acquisitions based on [MVT](https://docs.mvt.re/).
-Used by **Bugbane** and as a **standalone CLI**.
+Kotlin Multiplatform library that scans acquisitions based on [MVT](https://docs.mvt.re/).
+- **JVM**: AndroidQF-style analysis (Bugbane + standalone CLI).
+- **Kotlin/Native (`iosArm64`)**: parse-only sysdiagnose analysis for KMP iOS hosts.
+- macOS desktop consumers use the **JVM** target (not Native).
+
 It is not an Android app: no `Context`, no Bugbane UI deps in the library.
 
 Hosts inject behavior at the edges (`LogUtils.setLogger`, `StringResolver`, small owned interfaces for streams or remote shell).
 
-LibMVT should only perform parsing. Acquisition, UI, and other things should be handled by Bugbane core.
+LibMVT should only perform parsing. Acquisition, UI, and other things should be handled by Bugbane / the KMP host.
 
 ## Package layout
 
 Put new code in the right layer:
 
-| Package | Role |
+| Package / source set | Role |
 |---|---|
-| `libmvt.common` | `Artifact` / `Detection` / `Indicators` / `Utils` / IO (`AbstractInput`, `ReopenableInput`) |
-| `libmvt.common.logging` | Injectable `LibmvtLogger` (`LogUtils`) |
-| `libmvt.android.artifacts` | Acquisition modules: `paths()`, `parse`, `emit` / `checkRecord` |
-| `libmvt.android.parsers` | Binary / text format parsers (APK, cert, AXML, backup, …) |
-| `libmvt.android.analyzer` | Dump-gate heuristics only (is this worth exporting?), not full malware classification |
-| `libmvt.android` | Orchestration (`ForensicRunner`, `ArtifactModuleRegistry`, metadata) |
-| `org.osservatorionessuno` (root) | Thin CLI (`Main`, `CliArgs`) |
+| `commonMain` / `libmvt.common` | Portable `Artifact` / `Detection` / `Indicators` match API / IO (`AbstractInput`) / logging |
+| `commonMain` / `libmvt.ios.sysdiagnose.parse` | Pure sysdiagnose text/XML parsers (testable on JVM) |
+| `jvmMain` / `libmvt.common` | STIX load, `NetworkUtils`, `ReopenableInput`, `Utils`, JSON export |
+| `jvmMain` / `libmvt.android.artifacts` | Android acquisition modules: `paths()`, `parse`, `emit` / `checkRecord` |
+| `jvmMain` / `libmvt.android.parsers` | Binary / text format parsers (APK, cert, AXML, backup, …) |
+| `jvmMain` / `libmvt.android.analyzer` | Dump-gate heuristics only (is this worth exporting?), not full malware classification |
+| `jvmMain` / `libmvt.android` | Orchestration (`ForensicRunner`, `ArtifactModuleRegistry`, metadata) |
+| `iosMain` / `libmvt.ios.sysdiagnose` | `SysdiagnoseRunner` + modules (no network, no disk writes) |
+| `org.osservatorionessuno` (root, JVM) | Thin CLI (`Main`, `CliArgs`) |
 
-Register new artifact modules in `ArtifactModuleRegistry` and declare `paths()` (exact or glob). Do not hardcode path matching in the runner.
+Register Android modules in `ArtifactModuleRegistry` and sysdiagnose modules in `SysdiagnoseModuleRegistry`; declare `paths()` (exact or glob). Do not hardcode path matching in the runner.
+
+### Native (sysdiagnose) constraints
+
+- Input is an **already-unpacked directory** (host unpacks archives).
+- **No network**, **no disk writes**, do not follow symlinks outside the acquisition root.
+- Treat the tree as **untrusted** (size/line caps, path `..` rejection).
 
 ## Style (ponytail)
 

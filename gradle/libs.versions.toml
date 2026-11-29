@@ -14,6 +14,7 @@ commonsCompress = "1.25.0"
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 
 [libraries]
 axmlprinter = { group = "com.github.rednaga", name = "axmlprinter", version.ref = "axmlprinter" }
@@ -27,3 +28,4 @@ junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform
 protobuf-javalite = { group = "com.google.protobuf", name = "protobuf-javalite", version.ref = "protobuf" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
+kotlin-test = { group = "org.jetbrains.kotlin", name = "kotlin-test", version.ref = "kotlin" }
