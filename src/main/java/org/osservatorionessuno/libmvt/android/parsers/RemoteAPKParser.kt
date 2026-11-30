@@ -29,8 +29,9 @@ object RemoteAPKParser {
      * The record of one APK from what the device gave: [entries] from [parseUnzipList],
      * [certificates] from [certificatesFromParcelBytes] (PackageManager's install record,
      * nothing else), [manifest] from `unzip -p <apk> AndroidManifest.xml`, null when unreadable.
-     * [pmDump] is called only when the manifest is unusable or has no version; [packageVersion]
-     * is the version another APK of the package gave, for a split whose manifest has none.
+     * [pmDump] is called only when the manifest is unusable or lacks a version field;
+     * [packageVersion] (code, name) is what another APK of the package gave, for a split
+     * whose manifest has the code but not the name.
      * Same gate as the local path: a verified, allowlisted signer skips the heuristic.
      */
     @JvmStatic
@@ -54,14 +55,13 @@ object RemoteAPKParser {
             info != null -> APKStaticAnalyzer.analyze(info.manifest)
             else -> APKStaticAnalyzer.permissionsLookSuspicious(pm.requestedPermissions)
         }
-        val version = info?.takeIf { it.versionCode.isNotBlank() || it.versionName.isNotBlank() }
-            ?.let { it.versionCode to it.versionName }
-            ?: packageVersion
-            ?: (pm.versionCode to pm.versionName)
+        // Per field: a split's manifest has the versionCode but no versionName.
+        val versionCode = info?.versionCode?.ifBlank { null } ?: packageVersion?.first?.ifBlank { null } ?: pm.versionCode
+        val versionName = info?.versionName?.ifBlank { null } ?: packageVersion?.second?.ifBlank { null } ?: pm.versionName
         return APKParser.APKInfo(
             packageName = info?.packageName?.ifBlank { null } ?: packageName,
-            versionCode = version.first,
-            versionName = version.second,
+            versionCode = versionCode,
+            versionName = versionName,
             files = entries,
             certificates = certificates,
             verified = certificates.isNotEmpty(),
