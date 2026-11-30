@@ -75,6 +75,9 @@ object RemoteAPKParser {
         // Split APKs parse the same package several times in a row: answer from the first.
         private val certificateCache = HashMap<Pair<String, Int>, List<CertificateParser.CertificateInfo>>()
         private val pmDumpCache = HashMap<String, PmDumpInfo>()
+        // versionCode to versionName from the first manifest of the package that had them; a
+        // split's manifest has none, and pm dump costs ~0.7 s.
+        private val versionCache = HashMap<String, Pair<String, String>>()
 
         /**
          * `IPackageManager.getPackageInfo(String, flags, int userId)` takes `int flags` before API 33
@@ -115,10 +118,11 @@ object RemoteAPKParser {
                 "a $i ${Utils.shQuote(apk.apkPath)} ${if (wantCert) Utils.shQuote(apk.packageName) else "''"} ${apk.userId}"
             }
             val cert = if (code == null) "" else
-                "[ -n \"\$3\" ] && { printf '==CERT==\\n'; service call package $code s16 \"\$3\" $flagsType $SIGNING_FLAGS i32 \"\$4\"; }; "
-            // Only tracked entries leave the device; stderr stays out of the gzip stream.
-            val script = "a(){ printf '==APK %s==\\n==LIST==\\n' \"\$1\"; unzip -l \"\$2\" | grep -E ' (assets|lib|res/raw|res/xml)/'; " +
-                cert + "printf '==MANIFEST==\\n'; unzip -p \"\$2\" AndroidManifest.xml | base64; printf '\\n==END==\\n'; }; " +
+                "[ -n \"\$3\" ] && { echo ==CERT==; service call package $code s16 \"\$3\" $flagsType $SIGNING_FLAGS i32 \"\$4\"; }; "
+            // Only tracked entries leave the device; stderr stays out of the gzip stream. echo is a
+            // builtin, so the markers cost no process.
+            val script = "a(){ echo \"==APK \$1==\"; echo ==LIST==; unzip -l \"\$2\" | grep -E ' (assets|lib|res/raw|res/xml)/'; " +
+                cert + "echo ==MANIFEST==; unzip -p \"\$2\" AndroidManifest.xml | base64; echo; echo ==END==; }; " +
                 "{ ${calls.joinToString("; ")}; } 2>/dev/null | gzip"
             val compressed = ByteArrayOutputStream()
             shellOr(Unit, "APK batch failed") { shell.execToStream(script, compressed) }
@@ -174,7 +178,7 @@ object RemoteAPKParser {
             val certificates = certificateCache[packageName to userId]
                 ?: certificatesViaServiceCall(packageName, userId)
                     .also { if (it.isNotEmpty()) certificateCache[packageName to userId] = it }
-            // Fetched only when the manifest is missing or incomplete.
+            // Fetched only when no manifest of the package gave a version, or for permissions.
             val pm by lazy {
                 pmDumpCache[packageName]
                     ?: fetchPmDump(shell, packageName)?.also { pmDumpCache[packageName] = it }
@@ -197,10 +201,14 @@ object RemoteAPKParser {
                 else -> APKStaticAnalyzer.permissionsLookSuspicious(pm.requestedPermissions)
             }
 
+            val version = info?.takeIf { it.versionCode.isNotBlank() || it.versionName.isNotBlank() }
+                ?.let { it.versionCode to it.versionName }?.also { versionCache[packageName] = it }
+                ?: versionCache[packageName]
+                ?: (pm.versionCode to pm.versionName)
             return APKParser.APKInfo(
                 packageName = info?.packageName?.ifBlank { null } ?: packageName,
-                versionCode = info?.versionCode?.ifBlank { null } ?: pm.versionCode,
-                versionName = info?.versionName?.ifBlank { null } ?: pm.versionName,
+                versionCode = version.first,
+                versionName = version.second,
                 files = files,
                 certificates = certificates,
                 verified = certificates.isNotEmpty(),

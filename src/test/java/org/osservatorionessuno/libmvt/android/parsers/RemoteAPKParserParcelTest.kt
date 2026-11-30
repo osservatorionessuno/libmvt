@@ -416,6 +416,27 @@ class RemoteAPKParserParcelTest {
         assertTrue(shell.commands.any { it.startsWith("unzip -l ") } && shell.commands.any { it.startsWith("unzip -p ") }, shell.commands.toString())
     }
 
+    @Test
+    fun aSplitTakesThePackageVersionFromTheBaseWithoutPmDump() {
+        val apk = ResourcesUtils.readResourceFile("apks/signed_test.apk")
+        val local = APKParser.parseAPK(apk)
+        val shell = LocalApkShell(apk, local.packageName)
+        val session = RemoteAPKParser.Session(shell)
+        assertEquals(local.versionName, session.parse(local.packageName, apk.absolutePath).versionName)
+        // The split's manifest is empty: no version of its own.
+        val split = object : RemoteAPKParser.Shell by shell {
+            override fun execToStream(command: String, output: OutputStream) = Unit
+        }
+        shell.commands.clear()
+        val info = RemoteAPKParser.Session(shell).let { session.parse(local.packageName, apk.absolutePath + ".split") }
+        assertEquals(local.versionName, info.versionName)
+        assertEquals(local.versionCode, info.versionCode)
+        assertTrue(shell.commands.none { it.startsWith("pm dump ") }, shell.commands.toString())
+        // A fresh session with the empty manifest and no base parse falls back to pm dump.
+        val alone = RemoteAPKParser.Session(split).parse(local.packageName, apk.absolutePath)
+        assertEquals("from-pm-dump", alone.versionName)
+    }
+
     /** Simulates device shell tools by answering from a local APK file. */
     private class LocalApkShell(
         private val apk: File,
