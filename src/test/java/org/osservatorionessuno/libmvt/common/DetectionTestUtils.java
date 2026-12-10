@@ -123,6 +123,15 @@ public final class DetectionTestUtils {
                         + " with value containing: " + needle);
     }
 
+    public static void assertDetectionValueDoesNotContain(
+            List<Detection> detections,
+            DetectionType type,
+            String needle) {
+        assertFalse(
+                anyDetectionValueContains(detections, type, null, needle),
+                "expected no detection id=" + type.getId() + " with value containing: " + needle);
+    }
+
     public static void assertDetectionValue(
             List<Detection> detections,
             DetectionType type,
