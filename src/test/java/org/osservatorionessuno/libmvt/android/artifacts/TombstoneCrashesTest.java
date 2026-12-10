@@ -226,6 +226,35 @@ public class TombstoneCrashesTest {
     }
 
     @Test
+    public void testCheckIndicatorsFlagsShellUidOfSecondaryProfile() throws Exception {
+        // User 10's shell is 10 * 100000 + 2000.
+        String dump = String.join("\n",
+                "Timestamp: 2026-01-01 00:00:00.000000+0000",
+                "Cmdline: /system/bin/surfaceflinger",
+                "pid: 1, tid: 1, name: surfaceflinger  >>> /system/bin/surfaceflinger <<<",
+                "uid: 1002000");
+
+        TombstoneCrashes tc = parseWithEmptyIndicators(dump);
+        assertDetectionCount(tc.detected, DetectionType.TOMBSTONE_CRASHES_UID, 1);
+        assertDetectionValueContains(tc.detected, DetectionType.TOMBSTONE_CRASHES_UID, "1002000");
+    }
+
+    @Test
+    public void testCheckIndicatorsIgnoresAppUidsOfSecondaryProfile() throws Exception {
+        // An app of user 10, and app ids that merely end in 000 (12000, user 10 + 12000).
+        for (int uid : new int[] {1010123, 12000, 1012000}) {
+            String dump = String.join("\n",
+                    "Timestamp: 2026-01-01 00:00:00.000000+0000",
+                    "Cmdline: /system/bin/surfaceflinger",
+                    "pid: 1, tid: 1, name: surfaceflinger  >>> /system/bin/surfaceflinger <<<",
+                    "uid: " + uid);
+
+            TombstoneCrashes tc = parseWithEmptyIndicators(dump);
+            assertDetectionCount(tc.detected, DetectionType.TOMBSTONE_CRASHES_UID, 0);
+        }
+    }
+
+    @Test
     public void testCheckIndicatorsIgnoresNonSuspiciousUid() throws Exception {
         // Fixture uid 1046 (mediacodec) must not raise TOMBSTONE_CRASHES_UID.
         TombstoneCrashes tc;
