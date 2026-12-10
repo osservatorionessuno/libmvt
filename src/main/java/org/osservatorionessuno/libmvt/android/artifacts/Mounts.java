@@ -148,6 +148,12 @@ public class Mounts extends AndroidArtifact {
                 || SUSPICIOUS_MOUNT_POINTS.stream().anyMatch(mountPoint::startsWith);
     }
 
+    /** {@code noatime} is normal on an allowlisted partition and on anything mounted below it, like {@code /product/app}. */
+    private static boolean isNoatimeAllowlisted(String mountPoint) {
+        return ALLOWLIST_NOATIME.stream()
+                .anyMatch(allowed -> mountPoint.equals(allowed) || mountPoint.startsWith(allowed + "/"));
+    }
+
     @Override
     protected void checkRecord(Object record) {
         @SuppressWarnings("unchecked")
@@ -187,7 +193,7 @@ public class Mounts extends AndroidArtifact {
             // ALLOWLIST_NOATIME handling: skip allowed case
             String mountOptions = (String) mount.get("mount_options");
             if (mountOptions != null && mountOptions.contains("noatime")
-                && ALLOWLIST_NOATIME.contains(mountPoint)) {
+                && isNoatimeAllowlisted(mountPoint)) {
                 return;
             }
             detected.add(new Detection(DetectionType.MOUNTS_SUSPICIOUS,

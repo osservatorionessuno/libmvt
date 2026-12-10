@@ -5,11 +5,14 @@ import org.osservatorionessuno.libmvt.ResourcesUtils;
 import org.osservatorionessuno.libmvt.common.AlertLevel;
 import org.osservatorionessuno.libmvt.common.DetectionType;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetection;
+import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetectionCount;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetectionValueContains;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.streamArtifact;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.streamRecords;
@@ -64,6 +67,20 @@ public class MountsTest {
         assertDetectionValueContains(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, "rw");
         assertDetection(mounts.detected, DetectionType.MOUNTS_DATA, AlertLevel.LOG);
         assertDetectionValueContains(mounts.detected, DetectionType.MOUNTS_DATA, "/data");
+    }
+
+    @Test
+    public void testNoatimeBelowAllowlistedPartitionIsNotSuspicious() throws Exception {
+        String lines = "\"/dev/block/dm-3 on /product/app type ext4 (ro,seclabel,noatime)\"\n"
+                + "\"/dev/block/dm-4 on /system_ext/priv-app type ext4 (ro,seclabel,noatime)\"\n"
+                + "\"/dev/block/dm-5 on /productx type ext4 (ro,seclabel,noatime)\"\n";
+        Mounts mounts = streamArtifact(
+                Mounts::new,
+                "mounts.jsonl",
+                new ByteArrayInputStream(lines.getBytes(StandardCharsets.UTF_8)));
+
+        assertDetectionCount(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, 1);
+        assertDetectionValueContains(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, "/productx");
     }
 
     @Test
