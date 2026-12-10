@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetection;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetectionCount;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetectionValueContains;
+import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetectionValueDoesNotContain;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.streamArtifact;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.streamRecords;
 
@@ -72,15 +73,32 @@ public class MountsTest {
     @Test
     public void testNoatimeBelowAllowlistedPartitionIsNotSuspicious() throws Exception {
         String lines = "\"/dev/block/dm-3 on /product/app type ext4 (ro,seclabel,noatime)\"\n"
-                + "\"/dev/block/dm-4 on /system_ext/priv-app type ext4 (ro,seclabel,noatime)\"\n"
-                + "\"/dev/block/dm-5 on /productx type ext4 (ro,seclabel,noatime)\"\n";
+                + "\"/dev/block/dm-4 on /system_ext/priv-app type ext4 (ro,seclabel,nodiratime,noatime)\"\n"
+                + "\"/dev/block/dm-5 on /productx type ext4 (ro,seclabel,noatime)\"\n"
+                + "\"/dev/block/dm-6 on /system type ext4 (ro,seclabel,noatime)\"\n";
         Mounts mounts = streamArtifact(
                 Mounts::new,
                 "mounts.jsonl",
                 new ByteArrayInputStream(lines.getBytes(StandardCharsets.UTF_8)));
 
         assertDetectionCount(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, 1);
-        assertDetectionValueContains(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, "/productx");
+        assertDetectionValueContains(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, "/system");
+        assertDetectionValueDoesNotContain(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, "/product/app");
+        // this is not a suspicious mount point, so we don't care even if it has a suspicious mount option like noatime
+        assertDetectionValueDoesNotContain(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, "/productx");
+    }
+
+    @Test
+    public void testRemountStillSuspiciousOnAllowlistedNoatimeMount() throws Exception {
+        String lines = "\"/dev/block/dm-3 on /product/app type ext4 (ro,seclabel,noatime,remount)\"\n";
+        Mounts mounts = streamArtifact(
+                Mounts::new,
+                "mounts.jsonl",
+                new ByteArrayInputStream(lines.getBytes(StandardCharsets.UTF_8)));
+
+        assertDetectionCount(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, 1);
+        assertDetectionValueContains(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, "/product/app");
+        assertDetectionValueContains(mounts.detected, DetectionType.MOUNTS_SUSPICIOUS, "remount");
     }
 
     @Test

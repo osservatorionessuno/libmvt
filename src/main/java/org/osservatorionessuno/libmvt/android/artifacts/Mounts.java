@@ -19,9 +19,10 @@ import java.io.IOException;
  * Parser for the output of the `mount` command.
  */
 public class Mounts extends AndroidArtifact {
-    private static final Set<String> SUSPICIOUS_MOUNT_POINTS = Set.of("/system", "/vendor", "/product", "/system_ext");
+    private static final Set<String> SUSPICIOUS_MOUNT_POINTS = Set.of("/system", "/vendor", "/product", "/system_ext", "/system_dlkm", "/vendor_dlkm");
     private static final Set<String> SUSPICIOUS_OPTIONS = Set.of("rw", "remount", "noatime", "nodiratime");
     private static final Set<String> ALLOWLIST_NOATIME = Set.of("/system_dlkm", "/system_ext", "/product", "/vendor", "/vendor_dlkm");
+    private static final Set<String> ALLOWLISTED_ATIME_OPTIONS = Set.of("noatime", "nodiratime");
 
     @Override
     public List<String> paths() {
@@ -143,15 +144,17 @@ public class Mounts extends AndroidArtifact {
         }
     }
 
+    private static boolean isPathOrBelow(String mountPoint, String root) {
+        return mountPoint.equals(root) || mountPoint.startsWith(root + "/");
+    }
+
     private boolean isSuspiciousMountPoint(String mountPoint) {
-        return SUSPICIOUS_MOUNT_POINTS.contains(mountPoint)
-                || SUSPICIOUS_MOUNT_POINTS.stream().anyMatch(mountPoint::startsWith);
+        return SUSPICIOUS_MOUNT_POINTS.stream().anyMatch(root -> isPathOrBelow(mountPoint, root));
     }
 
     /** {@code noatime} is normal on an allowlisted partition and on anything mounted below it, like {@code /product/app}. */
     private static boolean isNoatimeAllowlisted(String mountPoint) {
-        return ALLOWLIST_NOATIME.stream()
-                .anyMatch(allowed -> mountPoint.equals(allowed) || mountPoint.startsWith(allowed + "/"));
+        return ALLOWLIST_NOATIME.stream().anyMatch(allowed -> isPathOrBelow(mountPoint, allowed));
     }
 
     @Override
@@ -189,13 +192,12 @@ public class Mounts extends AndroidArtifact {
                 suspiciousOpts.add(opt);
             }
         }
+        // noatime/nodiratime alone are expected on allowlisted partitions; keep other mount options like remount/rw etc.
+        if (isNoatimeAllowlisted(mountPoint)) {
+            suspiciousOpts.removeIf(ALLOWLISTED_ATIME_OPTIONS::contains);
+        }
+
         if (!suspiciousOpts.isEmpty() && Boolean.TRUE.equals(mount.get("is_system_partition"))) {
-            // ALLOWLIST_NOATIME handling: skip allowed case
-            String mountOptions = (String) mount.get("mount_options");
-            if (mountOptions != null && mountOptions.contains("noatime")
-                && isNoatimeAllowlisted(mountPoint)) {
-                return;
-            }
             detected.add(new Detection(DetectionType.MOUNTS_SUSPICIOUS,
                 mountPoint, String.join(", ", suspiciousOpts)));
         }
