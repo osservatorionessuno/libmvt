@@ -235,6 +235,29 @@ public class IndicatorsTest {
     }
 
     @Test
+    public void domainIocMatchesSubdomains() throws Exception {
+        Indicators indicators = load("dom.stix2", stixPattern("domain-name:value", "evil.example"));
+        assertFalse(indicators.matchString("more.evil.example", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("a.b.evil.example", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("resolved more.evil.example now", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("notevil.example", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("evil.example.", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("https://evil.example:443/x", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("more-evil.example", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("evil.example.org", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("evil.example-cdn.org", DOMAIN).isEmpty());
+    }
+
+    @Test
+    public void ipIocDoesNotMatchLongerAddress() throws Exception {
+        Indicators indicators = load("ip.stix2", stixPattern("ipv4-addr:value", "1.2.3.4"));
+        assertFalse(indicators.matchString("connect 1.2.3.4:443", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("11.2.3.4", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("1.2.3.45", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("1.2.3.4.5", DOMAIN).isEmpty());
+    }
+
+    @Test
     public void urlPatternWithQueryStringIsPreserved() throws Exception {
         String url = "https://example.com/track?id=1";
         String stix = "{\"objects\":[{\"type\":\"indicator\",\"pattern\":\"[url:value='" + url + "']\"}]}";

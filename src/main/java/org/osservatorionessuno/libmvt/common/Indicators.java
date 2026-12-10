@@ -151,7 +151,8 @@ public class Indicators {
             malwareByKeyword.put(type, new HashMap<>());
         }
         for (IndicatorType type : SUBSTRING_MATCH_TYPES) {
-            trieBuilders.put(type, Trie.builder().ignoreCase().onlyWholeWords());
+            Trie.TrieBuilder builder = Trie.builder().ignoreCase();
+            trieBuilders.put(type, type == IndicatorType.DOMAIN ? builder : builder.onlyWholeWords());
         }
     }
 
@@ -383,9 +384,27 @@ public class Indicators {
 
         List<Detection> detections = new ArrayList<>();
         for (Emit e : trie.parseText(s)) {
+            if (type == IndicatorType.DOMAIN && !atHostBoundary(s, e)) continue;
             addDetections(detections, byKeyword.get(e.getKeyword()), type, s);
         }
         return detections;
+    }
+
+    /**
+     * A domain or IP indicator matches whole labels: {@code evil.example} matches
+     * {@code more.evil.example}, but not {@code notevil.example}, {@code more-evil.example}
+     * or {@code evil.example.org}.
+     */
+    private static boolean atHostBoundary(String s, Emit e) {
+        if (e.getStart() > 0 && isHostChar(s.charAt(e.getStart() - 1))) return false;
+        int next = e.getEnd() + 1;
+        if (next >= s.length()) return true;
+        if (isHostChar(s.charAt(next))) return false;
+        return !(s.charAt(next) == '.' && next + 1 < s.length() && isHostChar(s.charAt(next + 1)));
+    }
+
+    private static boolean isHostChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '-' || c == '_';
     }
 
     private List<Detection> matchExact(
