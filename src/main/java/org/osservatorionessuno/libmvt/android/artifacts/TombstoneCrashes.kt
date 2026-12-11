@@ -137,9 +137,8 @@ class TombstoneCrashes : AndroidArtifact() {
             is String -> u.toIntOrNull()
             else -> null
         }
-        // The shell user also exists once per secondary profile, as an app id of 2000 plus
-        // 100000 for each user (for example 1002000 for user 10).
-        if (uid != null && (uid == 0 || uid == 1000 || uid % PER_USER_RANGE == SHELL_APP_ID)) {
+        // System (1000) and shell (2000) also exist per secondary profile: userId * 100000 + appId
+        if (uid != null && (uid == ROOT_APP_ID || isInterestingAppId(uid % PER_USER_RANGE))) {
             detected.add(
                 Detection(
                     DetectionType.TOMBSTONE_CRASHES_UID,
@@ -211,8 +210,12 @@ class TombstoneCrashes : AndroidArtifact() {
         /** Android gives each user a block of this many uids; the app id is the remainder. */
         private const val PER_USER_RANGE = 100_000
 
-        /** App id of the shell user, which every user has. */
+        private const val ROOT_APP_ID = 0
+        private const val SYSTEM_APP_ID = 1000
         private const val SHELL_APP_ID = 2000
+
+        private fun isInterestingAppId(appId: Int): Boolean =
+            appId == SYSTEM_APP_ID || appId == SHELL_APP_ID
 
         /**
          * Prefer the executable/cmdline basename.

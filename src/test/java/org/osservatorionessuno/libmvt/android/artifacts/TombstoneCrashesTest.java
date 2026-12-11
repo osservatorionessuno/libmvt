@@ -226,17 +226,19 @@ public class TombstoneCrashesTest {
     }
 
     @Test
-    public void testCheckIndicatorsFlagsShellUidOfSecondaryProfile() throws Exception {
-        // User 10's shell is 10 * 100000 + 2000.
-        String dump = String.join("\n",
-                "Timestamp: 2026-01-01 00:00:00.000000+0000",
-                "Cmdline: /system/bin/surfaceflinger",
-                "pid: 1, tid: 1, name: surfaceflinger  >>> /system/bin/surfaceflinger <<<",
-                "uid: 1002000");
+    public void testCheckIndicatorsFlagsSystemAndShellUidsOfSecondaryProfile() throws Exception {
+        for (int uid : new int[] {101000, 1001000, 102000, 1002000}) {
+            String dump = String.join("\n",
+                    "Timestamp: 2026-01-01 00:00:00.000000+0000",
+                    "Cmdline: /system/bin/surfaceflinger",
+                    "pid: 1, tid: 1, name: surfaceflinger  >>> /system/bin/surfaceflinger <<<",
+                    "uid: " + uid);
 
-        TombstoneCrashes tc = parseWithEmptyIndicators(dump);
-        assertDetectionCount(tc.detected, DetectionType.TOMBSTONE_CRASHES_UID, 1);
-        assertDetectionValueContains(tc.detected, DetectionType.TOMBSTONE_CRASHES_UID, "1002000");
+            TombstoneCrashes tc = parseWithEmptyIndicators(dump);
+            assertDetectionCount(tc.detected, DetectionType.TOMBSTONE_CRASHES_UID, 1);
+            assertDetectionValueContains(
+                    tc.detected, DetectionType.TOMBSTONE_CRASHES_UID, Integer.toString(uid));
+        }
     }
 
     @Test
