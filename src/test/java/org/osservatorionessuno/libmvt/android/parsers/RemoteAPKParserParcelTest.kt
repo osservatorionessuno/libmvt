@@ -157,6 +157,16 @@ class RemoteAPKParserParcelTest {
     }
 
     @Test
+    fun permissionsLookSuspicious_updateOwnershipPermissionsTrigger() {
+        for (name in listOf(
+            "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+            "android.permission.ENFORCE_UPDATE_OWNERSHIP",
+        )) {
+            assertTrue(APKStaticAnalyzer.permissionsLookSuspicious(listOf(name)), name)
+        }
+    }
+
+    @Test
     fun isTrackedApkEntry_matchesApkParserPrefixes() {
         assertTrue(Utils.isTrackedApkEntry("assets/x"))
         assertTrue(Utils.isTrackedApkEntry("lib/arm64/lib.so"))
