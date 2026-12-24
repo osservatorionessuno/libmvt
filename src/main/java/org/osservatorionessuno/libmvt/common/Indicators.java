@@ -140,6 +140,11 @@ public class Indicators {
     private final Map<IndicatorType, Trie.TrieBuilder> trieBuilders;
     private final Map<IndicatorType, Trie> tries;
     private final Map<IndicatorType, Map<String, LinkedHashSet<String>>> malwareByKeyword;
+    /** Apex ({@code evil.com}) of DOMAIN indicators written as {@code www.evil.com}: its families. */
+    private final Map<String, LinkedHashSet<String>> wwwApexFamilies = new HashMap<>();
+    /** Trie of the apexes in {@link #wwwApexFamilies}, scanned in one pass over the text. */
+    private final Trie.TrieBuilder wwwApexTrieBuilder = Trie.builder().ignoreCase();
+    private Trie wwwApexTrie;
     private StringResolver stringResolver = new JvmMapStringResolver();
 
     public Indicators() {
@@ -352,11 +357,21 @@ public class Indicators {
         if (malware != null && !malware.isEmpty()) {
             families.add(malware);
         }
+        if (type == IndicatorType.DOMAIN && keyword.startsWith("www.") && keyword.length() > 4) {
+            LinkedHashSet<String> apexFamilies = wwwApexFamilies.computeIfAbsent(keyword.substring(4), k -> {
+                wwwApexTrieBuilder.addKeyword(k);
+                return new LinkedHashSet<>();
+            });
+            if (malware != null && !malware.isEmpty()) {
+                apexFamilies.add(malware);
+            }
+        }
     }
 
     /** Build the Aho-Corasick tries from the builders. */
     private void buildTries() {
         trieBuilders.forEach((type, builder) -> tries.put(type, builder.build()));
+        wwwApexTrie = wwwApexTrieBuilder.build();
     }
 
     /** Parse a single STIX comparison like {@code [domain-name:value = 'evil.com']}. */
@@ -384,8 +399,16 @@ public class Indicators {
 
         List<Detection> detections = new ArrayList<>();
         for (Emit e : trie.parseText(s)) {
-            if (type == IndicatorType.DOMAIN && !atHostBoundary(s, e)) continue;
+            if (type == IndicatorType.DOMAIN && !atHostBoundary(s, e.getStart(), e.getEnd())) continue;
             addDetections(detections, byKeyword.get(e.getKeyword()), type, s);
+        }
+        Trie apexTrie = wwwApexTrie;
+        if (type == IndicatorType.DOMAIN && apexTrie != null) {
+            for (Emit e : apexTrie.parseText(s)) {
+                if (atBareHostBoundary(s, e)) {
+                    addDetections(detections, wwwApexFamilies.get(e.getKeyword()), type, s);
+                }
+            }
         }
         return detections;
     }
@@ -395,12 +418,24 @@ public class Indicators {
      * {@code more.evil.example}, but not {@code notevil.example}, {@code more-evil.example}
      * or {@code evil.example.org}.
      */
-    private static boolean atHostBoundary(String s, Emit e) {
-        if (e.getStart() > 0 && isHostChar(s.charAt(e.getStart() - 1))) return false;
-        int next = e.getEnd() + 1;
+    private static boolean atHostBoundary(String s, int start, int end) {
+        if (start > 0 && isHostChar(s.charAt(start - 1))) return false;
+        int next = end + 1;
         if (next >= s.length()) return true;
         if (isHostChar(s.charAt(next))) return false;
         return !(s.charAt(next) == '.' && next + 1 < s.length() && isHostChar(s.charAt(next + 1)));
+    }
+
+    /**
+     * A bare-host match is a whole host name, not a name under another label: the emit
+     * starts at a label boundary and is not followed by another label, so an apex
+     * {@code evil.com} hits {@code visit evil.com now} or {@code https://evil.com:443/x},
+     * but not {@code other.evil.com} or {@code evil.com.attacker.net}. A trailing dot is fine.
+     */
+    private static boolean atBareHostBoundary(String s, Emit e) {
+        int start = e.getStart();
+        if (start > 0 && (isHostChar(s.charAt(start - 1)) || s.charAt(start - 1) == '.')) return false;
+        return atHostBoundary(s, start, e.getEnd());
     }
 
     private static boolean isHostChar(char c) {

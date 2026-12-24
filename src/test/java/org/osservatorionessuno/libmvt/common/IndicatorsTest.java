@@ -249,6 +249,24 @@ public class IndicatorsTest {
     }
 
     @Test
+    public void wwwDomainIocMatchesBareAndWwwHost() throws Exception {
+        // Same gap as mvt-project/mvt#1010: feeds ship www.evil.com; hosts may be bare.
+        Indicators indicators = load("www.stix2", stixPattern("domain-name:value", "www.evil.com"));
+        assertFalse(indicators.matchString("https://www.evil.com/path", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("http://WWW.EVIL.COM/", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("https://evil.com/path", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("https://EVIL.COM/", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("https://www.evil.com:8443/x", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("https://user:pw@www.evil.com/", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("https://evil.com:8443/x", DOMAIN).isEmpty());
+        assertFalse(indicators.matchString("visit evil.com now", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("https://other.evil.com/path", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("https://sub.evil.com/path", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("https://www.notevil.com/path", DOMAIN).isEmpty());
+        assertTrue(indicators.matchString("https://www.evil.com.attacker.net/path", DOMAIN).isEmpty());
+    }
+
+    @Test
     public void ipIocDoesNotMatchLongerAddress() throws Exception {
         Indicators indicators = load("ip.stix2", stixPattern("ipv4-addr:value", "1.2.3.4"));
         assertFalse(indicators.matchString("connect 1.2.3.4:443", DOMAIN).isEmpty());
