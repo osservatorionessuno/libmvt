@@ -1,6 +1,6 @@
 package org.osservatorionessuno.libmvt.common
 
-import java.net.URI
+// Shortener domain list ported from mvt-project/mvt (src/mvt/common/url.py), MVT License 1.1.
 
 object UrlShorteners {
 
@@ -317,24 +317,43 @@ object UrlShorteners {
     )
 
     fun isShortened(url: String): Boolean {
-        val full = if (url.contains("://")) url else "https://$url"
-        val domain: String
+        val host = hostOf(url)
+        if (host == "goo.gl" && pathOf(url).startsWith("/maps/")) return false
+        return SHORTENER_DOMAINS.contains(host)
+    }
 
-        try {
-            val uri = URI.create(full)
-            val host = uri.host ?: return false
+    /**
+     * Host of [url], lower-cased, without scheme, credentials, port or a leading "www.";
+     * "" when there is none. Splits like Python's urlparse rather than validating like
+     * java.net.URI, which throws on spaces and other characters found in real URL text.
+     */
+    private fun hostOf(url: String): String {
+        val s = stripScheme(url)
+        val end = s.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) s.length else it }
+        return s.substring(0, end)
+            .substringAfterLast('@')
+            .substringBefore(':')
+            .lowercase()
+            .removePrefix("www.")
+    }
 
-            val lower = host.lowercase()
-            domain = if (lower.startsWith("www.")) lower.substring(4) else lower
-            val path = uri.path
+    /** Path of [url] ("" when none), stopping at a query or fragment. */
+    private fun pathOf(url: String): String {
+        val s = stripScheme(url)
+        val start = s.indexOf('/')
+        if (start < 0 || s.indexOf('?') in 0 until start) return ""
+        val end = s.indexOfFirst { it == '?' || it == '#' }.let { if (it < 0) s.length else it }
+        return s.substring(start, maxOf(start, end))
+    }
 
-            if (domain.equals("goo.gl", ignoreCase = true) && path.startsWith("/maps/")) {
-                return false
-            }
-        } catch (e: IllegalArgumentException) {
-            return false
+    /** [url] trimmed, with its "scheme://" or leading "//" removed. */
+    private fun stripScheme(url: String): String {
+        val s = url.trim()
+        val sep = s.indexOf("://")
+        return when {
+            sep >= 0 -> s.substring(sep + 3)
+            s.startsWith("//") -> s.substring(2)
+            else -> s
         }
-
-        return SHORTENER_DOMAINS.contains(domain.lowercase())
     }
 }
