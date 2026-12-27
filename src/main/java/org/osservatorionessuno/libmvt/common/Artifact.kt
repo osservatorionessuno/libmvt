@@ -24,6 +24,10 @@ abstract class Artifact {
     var recordCount: Long = 0
         private set
 
+    /** Records that could not be decoded and were skipped; the parse still ran to the end. */
+    var skippedRecords: Int = 0
+        internal set
+
     @Throws(Exception::class)
     abstract fun parse(artifactInput: AbstractInput)
 
@@ -52,6 +56,7 @@ abstract class Artifact {
     fun merge(other: Artifact) {
         detected.addAll(other.detected)
         recordCount += other.recordCount
+        skippedRecords += other.skippedRecords
     }
 
     fun setIndicators(indicators: Indicators?) {

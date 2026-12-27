@@ -346,6 +346,30 @@ public class ForensicRunnerTest {
                 skipped.detected, DetectionType.ARTIFACT_PARSE_FAILED, "bugreport.zip");
     }
 
+    /**
+     * A corrupted record must not stop the rest of the artifact: the rows after it are still
+     * parsed, and the skipped record is reported so the hole in coverage is visible.
+     */
+    @Test
+    public void testCorruptRecordKeepsTheRestOfTheArtifact() throws Exception {
+        String ps = "USER PID PPID VSZ RSS WCHAN ADDR S NAME\n"
+                + "root 1 0 68696 2864 0 0 S init\n"
+                + "root NOT_A_NUMBER 0 100 100 0 0 S broken\n"
+                + "root 2 0 0 0 0 0 S [kthreadd]\n";
+        byte[] data = ps.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        ForensicRunner runner = new ForensicRunner(new JvmMapStringResolver());
+        Artifact art = runner.streamFileAnalysis(
+                        ReopenableInput.of("ps.txt", () -> new ByteArrayInputStream(data)))
+                .get("ps.txt");
+
+        assertNotNull(art);
+        assertEquals(2, art.getRecordCount());
+        assertEquals(1, art.getSkippedRecords());
+        assertDetectionValueContains(art.detected, DetectionType.ARTIFACT_PARSE_FAILED, "Processes");
+        assertDetectionValueContains(art.detected, DetectionType.ARTIFACT_PARSE_FAILED, "1 record(s) skipped");
+    }
+
     private static byte[] zipBugreportFixture() throws IOException {
         Path root = Paths.get("src", "test", "resources", "android_data", "bugreport");
         ByteArrayOutputStream bos = new ByteArrayOutputStream();

@@ -53,4 +53,21 @@ public class ProcessesTest {
 
         assertFalse(p.detected.isEmpty());
     }
+
+    /** A corrupted row is skipped and counted; the rows before and after it are still read. */
+    @Test
+    public void testCorruptRowIsSkipped() throws Exception {
+        String data = "USER PID PPID VSZ RSS WCHAN ADDR S NAME\n" +
+                "root 1 0 68696 2864 0 0 S init\n" +
+                "root NOT_A_NUMBER 0 100 100 0 0 S broken\n" +
+                "root 2 0 0 0 0 0 S [kthreadd]\n";
+        List<Object> parsed = streamRecords(
+                Processes::new,
+                "ps.txt",
+                new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(2, parsed.size());
+        assertEquals("init", ((Map<?, ?>) parsed.get(0)).get("proc_name"));
+        assertEquals("kthreadd", ((Map<?, ?>) parsed.get(1)).get("proc_name"));
+    }
 }

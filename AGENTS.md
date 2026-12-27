@@ -63,6 +63,7 @@ Peak memory must not scale with artifact size:
 - Every matching module gets its own input; only that module reads the stream.
 - Fresh module instance per parse; findings are merged afterward.
 - A module that throws is logged and reported; the acquisition continues with what was found.
+- One corrupted record/line must not abort the artifact: parse it inside `perRecord { ... }` so the rest is still read; skipped records are counted (`skippedRecords`) and surfaced as `ARTIFACT_PARSE_FAILED` by the runner.
 - `SKIP_FILES` and paths under `tmp/` are ignored.
 - Nested bugreport zip entries are expanded and analyzed like a zip archive.
 - Parse failure does not mean clean acquisition: surface `ARTIFACT_PARSE_FAILED` so missing coverage is visible.

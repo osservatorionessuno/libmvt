@@ -2,8 +2,10 @@ package org.osservatorionessuno.libmvt.android.artifacts
 
 import org.osservatorionessuno.libmvt.common.Artifact
 import org.osservatorionessuno.libmvt.common.StringResolver
+import org.osservatorionessuno.libmvt.common.logging.LogUtils
 import java.io.InputStream
 import java.io.IOException
+import java.util.concurrent.CancellationException
 import java.util.function.Consumer
 
 abstract class AndroidArtifact : Artifact() {
@@ -17,6 +19,23 @@ abstract class AndroidArtifact : Artifact() {
 
     abstract fun paths(): List<String>
 
+    /**
+     * Runs [block] for one record (line, row or JSON element). A corrupted record must not
+     * abort the artifact: a failure is logged and counted, and parsing continues with the
+     * next record. Interruption and cancellation still propagate.
+     */
+    protected fun perRecord(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (Thread.currentThread().isInterrupted) throw e
+            skippedRecords++
+            LogUtils.w(javaClass.simpleName, "Skipping malformed record: $e")
+        }
+    }
+
     @Deprecated("Use forEachLine instead")
     @Throws(IOException::class)
     protected fun collectText(content: InputStream): String {
@@ -28,7 +47,7 @@ abstract class AndroidArtifact : Artifact() {
     protected fun collectLines(content: InputStream): List<String> {
         return content.bufferedReader(Charsets.UTF_8).useLines { it.toList() }
     }
-        
+
     @Throws(Exception::class)
     protected fun parseByExtension(
         artifactInput: org.osservatorionessuno.libmvt.common.AbstractInput,

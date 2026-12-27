@@ -24,6 +24,7 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.snakeyaml)
     implementation(libs.kotlinx.cli)
+    implementation(libs.kotlinx.datetime)
     implementation(libs.protobuf.javalite)
     implementation(libs.commons.compress)
     testImplementation(libs.junit.jupiter)

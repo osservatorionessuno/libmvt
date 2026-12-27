@@ -56,7 +56,7 @@ data class IndicatorsSource(
 ) : List<SourceItem> by loadSourceItems(url)
 
 /*
- * Load a source from the given URL and parses all indicators URLs. 
+ * Load a source from the given URL and parses all indicators URLs.
  */
 private fun loadSourceItems(url: String): List<SourceItem> {
     val content = retrieveSourceContent(url)
@@ -70,25 +70,24 @@ private fun loadSourceItems(url: String): List<SourceItem> {
 
     val items = mutableListOf<SourceItem>()
     for (raw in parsed["indicators"] as? Iterable<*> ?: emptyList<Any>()) {
-        @Suppress("UNCHECKED_CAST")
-        val indicator = raw as Map<String, Any>
+        val indicator = raw as? Map<*, *> ?: continue
         when (indicator["type"]) {
             "github" -> {
                 val ghObj = indicator["github"]
                 if (ghObj !is Map<*, *>) {
                     throw IllegalArgumentException("Invalid github field for indicator: ${indicator["name"]}")
                 }
-                @Suppress("UNCHECKED_CAST")
-                val github = ghObj as Map<String, Any>
-                val owner = stringOrEmpty(github["owner"])
-                val repo = stringOrEmpty(github["repo"])
-                val branch = stringOrEmptyDefault(github["branch"], "main")
-                val path = stringOrEmpty(github["path"])
+                val owner = stringOrEmpty(ghObj["owner"])
+                val repo = stringOrEmpty(ghObj["repo"])
+                val branch = stringOrEmptyDefault(ghObj["branch"], "main")
+                val path = stringOrEmpty(ghObj["path"])
                 items.add(GitHubSourceItem(owner, repo, branch, path))
             }
+
             "url", "download" -> {
                 items.add(URLSourceItem(stringOrEmpty(indicator["url"])))
             }
+
             else -> {
                 throw IllegalArgumentException("Invalid indicator type: ${indicator["type"]}")
             }
@@ -126,17 +125,14 @@ private fun retrieveSourceContent(url: String): String? {
 /*
  * Parse the content of a source from the given YAML text.
  */
-private fun parseSourceYAML(text: String): Map<String, Any>? {
+private fun parseSourceYAML(text: String): Map<*, *>? {
     return try {
         val opts = LoaderOptions().apply {
             maxAliasesForCollections = 50
             isAllowDuplicateKeys = false
         }
         val loaded: Any? = Yaml(SafeConstructor(opts)).load(text)
-        if (loaded !is Map<*, *>) return null
-
-        @Suppress("UNCHECKED_CAST")
-        loaded as Map<String, Any>
+        loaded as? Map<*, *>
     } catch (t: Throwable) {
         LogUtils.e("IndicatorsSource", "Failed to parse YAML: $text", t)
         return null

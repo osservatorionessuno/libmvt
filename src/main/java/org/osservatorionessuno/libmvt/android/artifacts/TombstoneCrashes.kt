@@ -34,54 +34,63 @@ class TombstoneCrashes : AndroidArtifact() {
         var inBacktrace = false
         val referencedFiles = linkedSetOf<String>()
         forEachLine(artifactInput.inputStream) { raw ->
-            val line = raw.trim()
-            when {
-                line.startsWith("Timestamp:") -> {
-                    inOpenFiles = false
-                    inBacktrace = false
-                    rec["timestamp"] = normalizeTimestamp(line.substring("Timestamp:".length))
-                }
-                line.startsWith("Cmdline:") || line.startsWith("Cmd line:") -> {
-                    inOpenFiles = false
-                    inBacktrace = false
-                    val prefix = if (line.startsWith("Cmdline:")) "Cmdline:" else "Cmd line:"
-                    val cmd = line.substring(prefix.length).trim()
-                    rec["command_line"] = listOf(cmd)
-                    extractPackageName(cmd)?.let { rec["package_name"] = it }
-                }
-                line.startsWith("uid:") -> {
-                    inOpenFiles = false
-                    inBacktrace = false
-                    line.substring("uid:".length).trim().toIntOrNull()?.let { rec["uid"] = it }
-                }
-                line.startsWith("pid:") && !sawCrashPidLine -> {
-                    inOpenFiles = false
-                    inBacktrace = false
-                    parsePidLine(line, rec)
-                    sawCrashPidLine = true
-                }
-                line.equals("open files:", ignoreCase = true) -> {
-                    inOpenFiles = true
-                    inBacktrace = false
-                }
-                line.equals("backtrace:", ignoreCase = true) -> {
-                    inBacktrace = true
-                    inOpenFiles = false
-                }
-                inOpenFiles -> {
-                    val path = parseOpenFileLine(line)
-                    if (path != null) {
-                        referencedFiles.add(path)
-                    } else if (line.isNotEmpty()) {
+            perRecord {
+                val line = raw.trim()
+                when {
+                    line.startsWith("Timestamp:") -> {
+                        inOpenFiles = false
+                        inBacktrace = false
+                        rec["timestamp"] = normalizeTimestamp(line.substring("Timestamp:".length))
+                    }
+
+                    line.startsWith("Cmdline:") || line.startsWith("Cmd line:") -> {
+                        inOpenFiles = false
+                        inBacktrace = false
+                        val prefix = if (line.startsWith("Cmdline:")) "Cmdline:" else "Cmd line:"
+                        val cmd = line.substring(prefix.length).trim()
+                        rec["command_line"] = listOf(cmd)
+                        extractPackageName(cmd)?.let { rec["package_name"] = it }
+                    }
+
+                    line.startsWith("uid:") -> {
+                        inOpenFiles = false
+                        inBacktrace = false
+                        line.substring("uid:".length).trim().toIntOrNull()?.let { rec["uid"] = it }
+                    }
+
+                    line.startsWith("pid:") && !sawCrashPidLine -> {
+                        inOpenFiles = false
+                        inBacktrace = false
+                        parsePidLine(line, rec)
+                        sawCrashPidLine = true
+                    }
+
+                    line.equals("open files:", ignoreCase = true) -> {
+                        inOpenFiles = true
+                        inBacktrace = false
+                    }
+
+                    line.equals("backtrace:", ignoreCase = true) -> {
+                        inBacktrace = true
                         inOpenFiles = false
                     }
-                }
-                inBacktrace -> {
-                    val path = parseBacktraceFramePath(line)
-                    if (path != null) {
-                        referencedFiles.add(path)
-                    } else if (line.isNotEmpty()) {
-                        inBacktrace = false
+
+                    inOpenFiles -> {
+                        val path = parseOpenFileLine(line)
+                        if (path != null) {
+                            referencedFiles.add(path)
+                        } else if (line.isNotEmpty()) {
+                            inOpenFiles = false
+                        }
+                    }
+
+                    inBacktrace -> {
+                        val path = parseBacktraceFramePath(line)
+                        if (path != null) {
+                            referencedFiles.add(path)
+                        } else if (line.isNotEmpty()) {
+                            inBacktrace = false
+                        }
                     }
                 }
             }
@@ -89,16 +98,14 @@ class TombstoneCrashes : AndroidArtifact() {
         if (referencedFiles.isNotEmpty()) {
             rec["referenced_files"] = referencedFiles
         }
-        if (rec.isNotEmpty()) emit(rec)
+        if (rec.isNotEmpty()) perRecord { emit(rec) }
     }
 
     fun parseProtobuf(artifactInput: AbstractInput) {
-        try {
+        perRecord {
             val pb = TombstoneProtobufParser.parse(artifactInput.inputStream.readBytes())
             val rec = protobufToRecord(pb)
             if (rec.isNotEmpty()) emit(rec)
-        } catch (_: Exception) {
-            // Malformed protobuf or unsupported schema revision.
         }
     }
 
@@ -128,8 +135,7 @@ class TombstoneCrashes : AndroidArtifact() {
     override fun checkRecord(record: Any) {
         if (indicators == null) return
 
-        @Suppress("UNCHECKED_CAST")
-        val map = record as? Map<String, Any?> ?: return
+        val map = record as? Map<*, *> ?: return
         matchProcessIndicators(map)
 
         val uid = when (val u = map["uid"]) {
@@ -150,7 +156,7 @@ class TombstoneCrashes : AndroidArtifact() {
         }
     }
 
-    private fun matchProcessIndicators(map: Map<String, Any?>) {
+    private fun matchProcessIndicators(map: Map<*, *>) {
         val proc = map["process_name"] as? String
         if (!proc.isNullOrEmpty()) {
             detected.addAll(indicators!!.matchString(proc, IndicatorType.PROCESS))
@@ -185,7 +191,6 @@ class TombstoneCrashes : AndroidArtifact() {
             )
         }
 
-        @Suppress("UNCHECKED_CAST")
         val referenced = map["referenced_files"] as? Collection<*>
         if (referenced != null) {
             for (item in referenced) {
@@ -221,7 +226,7 @@ class TombstoneCrashes : AndroidArtifact() {
          * Prefer the executable/cmdline basename.
          */
         @JvmStatic
-        fun crashLabel(map: Map<String, Any?>): String {
+        fun crashLabel(map: Map<*, *>): String {
             basenameOf(map["binary_path"] as? String)?.let { return it }
             val cmd = (map["command_line"] as? List<*>)?.firstOrNull()?.toString()
             basenameOf(cmd)?.let { return it }
