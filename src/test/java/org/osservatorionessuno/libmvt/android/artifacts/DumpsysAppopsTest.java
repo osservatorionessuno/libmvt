@@ -5,12 +5,15 @@ import org.osservatorionessuno.libmvt.ResourcesUtils;
 import org.osservatorionessuno.libmvt.common.AlertLevel;
 import org.osservatorionessuno.libmvt.common.DetectionType;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetection;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetectionValueContains;
+import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.assertDetectionValueDoesNotContain;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.loadTestIndicators;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.streamArtifact;
 import static org.osservatorionessuno.libmvt.common.DetectionTestUtils.streamRecords;
@@ -44,6 +47,43 @@ public class DumpsysAppopsTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> twelfth = (Map<String, Object>) parsed.get(12);
         assertEquals(4, ((List<?>) twelfth.get("permissions")).size());
+    }
+
+    @Test
+    public void testRiskyPermissionAndRiskyPackage() throws Exception {
+        String dumpsys = """
+                DUMP OF SERVICE appops:
+                  Uid 0:
+                    Package com.android.phone:
+                      CAMERA (allow):
+                  Uid 10000:
+                    Package com.example.app:
+                      REQUEST_INSTALL_PACKAGES (allow):
+                          Access: [top-s] 2022-02-02 23:20:13.096 (-14h43m52s765ms)
+                    Package com.example.benign:
+                      INTERNET (allow):
+                  Uid 2000:
+                    Package com.android.shell:
+                      CAMERA (allow):
+                          Access: [top-s] 2022-02-02 23:20:14.000 (-14h43m52s765ms)
+                -------------------------------------------------------------------------------
+                """;
+
+        DumpsysAppops da = streamArtifact(
+                DumpsysAppops::new,
+                "dumpsys.txt",
+                new ByteArrayInputStream(dumpsys.getBytes(StandardCharsets.UTF_8)),
+                loadTestIndicators());
+
+        // A risky permission on any package is a detection.
+        assertDetectionValueContains(da.detected, DetectionType.APPOPS_RISKY_PERMISSION, "com.example.app");
+        assertDetectionValueContains(da.detected, DetectionType.APPOPS_RISKY_PERMISSION, "REQUEST_INSTALL_PACKAGES");
+        // Any permission on a risky package is a detection.
+        assertDetectionValueContains(da.detected, DetectionType.APPOPS_RISKY_PERMISSION, "com.android.shell");
+        assertDetectionValueContains(da.detected, DetectionType.APPOPS_RISKY_PERMISSION, "CAMERA");
+        // A harmless permission on an ordinary package is not.
+        assertDetectionValueDoesNotContain(da.detected, DetectionType.APPOPS_RISKY_PERMISSION, "com.example.benign");
+        assertDetectionValueDoesNotContain(da.detected, DetectionType.APPOPS_RISKY_PERMISSION, "INTERNET");
     }
 
     @Test
