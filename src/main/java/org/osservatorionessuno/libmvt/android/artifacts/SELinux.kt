@@ -11,13 +11,17 @@ class SELinux : AndroidArtifact() {
     }
 
     override fun parse(artifactInput: AbstractInput) {
-        val status = collectText(artifactInput.inputStream).trim().lowercase()
-        emit(mapOf("status" to status))
+        val content = StringBuilder()
+        forEachLine(artifactInput.inputStream) { line ->
+            if (content.isNotEmpty()) content.append('\n')
+            content.append(line)
+        }
+        val status = content.toString().trim().lowercase()
+        perRecord { emit(mapOf("status" to status)) }
     }
 
     override fun checkRecord(record: Any) {
-        @Suppress("UNCHECKED_CAST")
-        val status = (record as? Map<String, String>)?.get("status") ?: ""
+        val status = (record as? Map<*, *>)?.get("status") as? String ?: ""
         if (status != "enforcing") {
             detected.add(Detection(DetectionType.SELINUX_STATUS, status))
         }

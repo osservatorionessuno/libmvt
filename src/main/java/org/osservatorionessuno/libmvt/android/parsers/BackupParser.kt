@@ -2,6 +2,7 @@ package org.osservatorionessuno.libmvt.android.parsers
 
 import org.osservatorionessuno.libmvt.common.Utils
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -103,7 +104,11 @@ object BackupParser {
             val urlRx = Pattern.compile("https?://\\S+", Pattern.CASE_INSENSITIVE)
 
             for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
+                val obj = try {
+                    arr.getJSONObject(i)
+                } catch (e: JSONException) {
+                    continue
+                }
                 val r = jsonToMutableMap(obj)
 
                 // Normalize MMS body to "body"
@@ -153,7 +158,15 @@ object BackupParser {
         userIv = hexToBytes(String(userIv, UTF_8))
         masterKeyBlob = hexToBytes(String(masterKeyBlob, UTF_8))
 
-        val (masterKey, masterIv) = decryptMasterKey(password, userSalt, userIv, rounds, masterKeyBlob, version, checksumSalt)
+        val (masterKey, masterIv) = decryptMasterKey(
+            password,
+            userSalt,
+            userIv,
+            rounds,
+            masterKeyBlob,
+            version,
+            checksumSalt
+        )
         try {
             val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(masterKey, "AES"), IvParameterSpec(masterIv))
@@ -241,7 +254,7 @@ object BackupParser {
             val v = obj.get(k)
             map[k] = when (v) {
                 is JSONObject -> jsonToMutableMap(v)
-                is JSONArray  -> jsonArrayToList(v)
+                is JSONArray -> jsonArrayToList(v)
                 JSONObject.NULL -> null
                 else -> v
             }
@@ -256,7 +269,7 @@ object BackupParser {
             list.add(
                 when (v) {
                     is JSONObject -> jsonToMutableMap(v)
-                    is JSONArray  -> jsonArrayToList(v)
+                    is JSONArray -> jsonArrayToList(v)
                     JSONObject.NULL -> null
                     else -> v
                 }
@@ -333,7 +346,9 @@ object BackupParser {
 
             // All-zero block indicates end of archive
             var allZero = true
-            for (b in block) if (b.toInt() != 0) { allZero = false; break }
+            for (b in block) if (b.toInt() != 0) {
+                allZero = false; break
+            }
             if (allZero) return TarHeader("", 0, '0', true)
 
             val rawName = extractString(block, 0, 100)
@@ -361,7 +376,9 @@ object BackupParser {
             var end = off + len
             // Stop at first NUL
             for (i in off until off + len) {
-                if (buf[i].toInt() == 0) { end = i; break }
+                if (buf[i].toInt() == 0) {
+                    end = i; break
+                }
             }
             return String(buf, off, end - off, Charsets.US_ASCII).trim()
         }

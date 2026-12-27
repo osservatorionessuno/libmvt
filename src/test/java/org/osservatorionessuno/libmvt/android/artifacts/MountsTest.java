@@ -55,6 +55,21 @@ public class MountsTest {
         assertTrue((Boolean) product.get("is_read_write"));
     }
 
+    /** A corrupt JSON-lines entry is skipped; the entries after it are still parsed. */
+    @Test
+    public void testCorruptJsonlLineIsSkipped() throws Exception {
+        String data = "\"/dev/block/dm-0 on /system type ext4 (ro,relatime)\"\n"
+                + "123\n"
+                + "\"/dev/block/dm-1 on /data type f2fs (rw,relatime)\"\n";
+        Mounts mounts = streamArtifact(
+                Mounts::new,
+                "mounts.jsonl",
+                new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(2, mounts.getRecordCount());
+        assertEquals(1, mounts.getSkippedRecords());
+    }
+
     @Test
     public void testCheckIndicators() throws Exception {
         Mounts mounts = streamArtifact(

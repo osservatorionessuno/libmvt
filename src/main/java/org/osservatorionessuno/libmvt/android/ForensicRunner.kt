@@ -250,6 +250,18 @@ class ForensicRunner(private val stringResolver: StringResolver) {
             // Merged even on failure: records are checked as they stream, so the part that did
             // parse has already produced detections worth keeping.
             merged = mergeInto(merged, module)
+            if (module.skippedRecords > 0) {
+                // The artifact is analysed, but some records could not be decoded. Surface the
+                // hole in coverage without hiding it.
+                failures.add(
+                    Detection(
+                        DetectionType.ARTIFACT_PARSE_FAILED,
+                        path,
+                        module.javaClass.simpleName,
+                        "${module.skippedRecords} record(s) skipped",
+                    ),
+                )
+            }
         }
 
         if (failures.isEmpty()) {

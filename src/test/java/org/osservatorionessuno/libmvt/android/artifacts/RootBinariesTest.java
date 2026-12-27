@@ -49,4 +49,19 @@ public class RootBinariesTest {
         assertDetectionValueContains(rb.detected, DetectionType.ROOT_BINARIES, "SuperUser binary");
         assertDetectionValueContains(rb.detected, DetectionType.ROOT_BINARIES, "unknown root file");
     }
+
+    /** A corrupt .jsonl line is skipped; the next valid paths are still emitted. */
+    @Test
+    public void testCorruptJsonlLineIsSkipped() throws Exception {
+        byte[] data = ("\"/system/xbin/su\"\n123\n\"/data/local/tmp/unknown_root_file\"\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        RootBinaries rb = streamArtifact(
+                RootBinaries::new,
+                "root_binaries.jsonl",
+                new java.io.ByteArrayInputStream(data));
+
+        assertEquals(2, rb.getRecordCount());
+        assertEquals(1, rb.getSkippedRecords());
+        assertEquals(2, rb.detected.size());
+    }
 }

@@ -96,10 +96,16 @@ public class FilesTest {
         assertEquals("/data/local/tmp/a", first.get("path"));
     }
 
-    /** Unlike the JSON-lines fallback of .json, a malformed .jsonl line aborts the artifact. */
+    /** A malformed .jsonl line is skipped and counted; the records after it are still read. */
     @Test
-    public void testMalformedJsonlAborts() {
-        assertThrows(Exception.class, () -> recordsFromJsonlFile("{\"path\":\"/data/local/tmp/a\"}\nnot-json\n"));
+    public void testMalformedJsonlLineIsSkipped() throws Exception {
+        Files files = streamArtifact(
+                Files::new,
+                "files.jsonl",
+                json("{\"path\":\"/data/local/tmp/a\"}\nnot-json\n{\"path\":\"/data/local/tmp/b\"}\n"));
+
+        assertEquals(2, files.getRecordCount());
+        assertEquals(1, files.getSkippedRecords());
     }
 
     /** Records are observed as they stream, and nothing is retained beyond the count. */

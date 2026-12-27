@@ -21,30 +21,34 @@ class ANR : AndroidArtifact() {
 
         fun flushCurrent() {
             val rec = current ?: return
+            current = null
             if (rec.isEmpty()) return
             subject?.let { rec["subject"] = it }
-            emit(rec)
-            current = null
+            perRecord { emit(rec) }
         }
 
         forEachLine(artifactInput.inputStream) { raw ->
-            val line = raw.trim()
-            when {
-                line.startsWith("Subject:") -> {
-                    subject = line.substring("Subject:".length).trim()
-                }
-                PID_HEADER.matches(line) -> {
-                    flushCurrent()
-                    val (pid, timestamp) = PID_HEADER.find(line)!!.destructured
-                    current = hashMapOf(
-                        "pid" to pid.toInt(),
-                        "timestamp" to normalizeTimestamp(timestamp),
-                    )
-                }
-                line.startsWith("Cmd line:") && current != null -> {
-                    val cmd = line.substring("Cmd line:".length).trim()
-                    current!!["command_line"] = listOf(cmd)
-                    current!!["package_name"] = cmd
+            perRecord {
+                val line = raw.trim()
+                when {
+                    line.startsWith("Subject:") -> {
+                        subject = line.substring("Subject:".length).trim()
+                    }
+
+                    PID_HEADER.matches(line) -> {
+                        flushCurrent()
+                        val (pid, timestamp) = PID_HEADER.find(line)!!.destructured
+                        current = hashMapOf(
+                            "pid" to pid.toInt(),
+                            "timestamp" to normalizeTimestamp(timestamp),
+                        )
+                    }
+
+                    line.startsWith("Cmd line:") && current != null -> {
+                        val cmd = line.substring("Cmd line:".length).trim()
+                        current!!["command_line"] = listOf(cmd)
+                        current!!["package_name"] = cmd
+                    }
                 }
             }
         }
@@ -54,8 +58,7 @@ class ANR : AndroidArtifact() {
     override fun checkRecord(record: Any) {
         if (indicators == null) return
 
-        @Suppress("UNCHECKED_CAST")
-        val map = record as? Map<String, Any?> ?: return
+        val map = record as? Map<*, *> ?: return
 
         val pkg = map["package_name"] as? String
         if (!pkg.isNullOrEmpty()) {
