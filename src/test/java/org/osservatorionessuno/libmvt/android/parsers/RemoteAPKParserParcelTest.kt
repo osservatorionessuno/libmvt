@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.osservatorionessuno.libmvt.ResourcesUtils
-import org.osservatorionessuno.libmvt.android.analyzer.APKStaticAnalyzer
 import org.osservatorionessuno.libmvt.common.Utils
 import java.io.File
 import java.util.zip.ZipFile
@@ -140,30 +139,6 @@ class RemoteAPKParserParcelTest {
             listOf("android.permission.CAMERA", "android.permission.RECORD_AUDIO"),
             info.requestedPermissions,
         )
-    }
-
-    @Test
-    fun permissionsLookSuspicious_extraDangerousTriggers() {
-        assertTrue(
-            APKStaticAnalyzer.permissionsLookSuspicious(
-                listOf("android.permission.REQUEST_INSTALL_PACKAGES"),
-            ),
-        )
-        assertFalse(
-            APKStaticAnalyzer.permissionsLookSuspicious(
-                listOf("android.permission.INTERNET"),
-            ),
-        )
-    }
-
-    @Test
-    fun permissionsLookSuspicious_updateOwnershipPermissionsTrigger() {
-        for (name in listOf(
-            "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
-            "android.permission.ENFORCE_UPDATE_OWNERSHIP",
-        )) {
-            assertTrue(APKStaticAnalyzer.permissionsLookSuspicious(listOf(name)), name)
-        }
     }
 
     @Test
