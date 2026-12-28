@@ -110,6 +110,12 @@ enum class DetectionType(
         "mvt_packages_browser_package_title",
         "mvt_packages_browser_package_message",
     ),
+    PACKAGES_PRELOADED(
+        "packages_preloaded",
+        AlertLevel.INFO,
+        "mvt_packages_preloaded_title",
+        "mvt_packages_preloaded_message",
+    ),
     PACKAGES_SECURITY_DISABLED(
         "packages_security_disabled",
         AlertLevel.MEDIUM,
