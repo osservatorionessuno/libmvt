@@ -70,6 +70,19 @@ public class PackagesTest {
     }
 
     @Test
+    public void testPreloadsAreNotSideloads() throws Exception {
+        // Samsung ships Tips and a Facebook stub in /data/app/<Name>/<Name>.apk: third-party for pm, no installer.
+        String json = "[{\"name\":\"com.samsung.android.app.tips\",\"installer\":\"null\",\"third_party\":true,\"files\":[{\"path\":\"/data/app/Tips/Tips.apk\"}]},"
+                + "{\"name\":\"com.example.sideload\",\"installer\":\"null\",\"third_party\":true,\"files\":[{\"path\":\"/data/app/~~Ab12==/com.example.sideload-Cd34==/base.apk\"}]},"
+                + "{\"name\":\"com.example.old\",\"installer\":\"null\",\"third_party\":true,\"files\":[{\"path\":\"/data/app/com.example.old-1/base.apk\"}]}]";
+        Packages p = streamArtifact(Packages::new, "packages.json", new java.io.ByteArrayInputStream(json.getBytes(java.nio.charset.StandardCharsets.UTF_8)), null, null);
+        assertEquals(3, p.detected.size());
+        assertDetectionValueContains(p.detected, DetectionType.PACKAGES_PRELOADED, "com.samsung.android.app.tips");
+        assertDetectionValueContains(p.detected, DetectionType.PACKAGES_ADB_INSTALLED, "com.example.sideload");
+        assertDetectionValueContains(p.detected, DetectionType.PACKAGES_ADB_INSTALLED, "com.example.old");
+    }
+
+    @Test
     public void testPackagesIocPackageNames() throws Exception {
         // APP_ID IOC for package name.
         Packages p = withIndicators("packages.json", indicatorsFromJson(

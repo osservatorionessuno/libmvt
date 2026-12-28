@@ -127,6 +127,15 @@ class Packages : AndroidArtifact() {
         return result
     }
 
+    /**
+     * OEM preloads sit at `/data/app/<Name>/<Name>.apk`, a directory named after the APK; the
+     * installer puts user installs under random `~~...==` directories as `base.apk`. `pm` lists
+     * preloads as third-party with no installer, which would read as a sideload; they are reported
+     * as information instead, since only the image or root can put them there.
+     */
+    private fun isPreloaded(result: PackageResult): Boolean =
+        result.files.isNotEmpty() && result.files.all { Regex("/data/app/([^/~]+)/\\1\\.apk").matches(it["path"].toString()) }
+
     override fun checkRecord(record: Any) {
         val result = record as? PackageResult ?: return
 
@@ -136,7 +145,7 @@ class Packages : AndroidArtifact() {
         }
 
         if ("null" == result.installer && !result.system) {
-            detected.add(Detection(DetectionType.PACKAGES_ADB_INSTALLED, result.name))
+            detected.add(Detection(if (isPreloaded(result)) DetectionType.PACKAGES_PRELOADED else DetectionType.PACKAGES_ADB_INSTALLED, result.name))
         } else if (Utils.THIRD_PARTY_STORE_INSTALLERS.contains(result.installer)) {
             detected.add(Detection(DetectionType.PACKAGES_THIRD_PARTY_STORE_INSTALLED, result.name, result.installer))
         } else if (Utils.BROWSER_INSTALLERS.contains(result.installer)) {
