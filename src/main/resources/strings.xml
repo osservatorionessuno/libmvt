@@ -29,6 +29,8 @@
     <string name="mvt_packages_security_package_message">The following security-related packages were disabled:</string>
     <string name="mvt_packages_system_update_package_title">System OTA update package disabled</string>
     <string name="mvt_packages_system_update_package_message">The following system OTA update packages were disabled:</string>
+    <string name="mvt_packages_preloaded_title">Pre-loaded OEM system-wide packages</string>
+    <string name="mvt_packages_preloaded_message">The following packages are preloaded by the OEM:</string>
     <string name="mvt_root_binaries_title">Root software</string>
     <string name="mvt_root_binaries_message">The following root software binaries were found:</string>
     <string name="mvt_dumpsys_receivers_intercept_outgoing_sms_title">Receivers to intercept outgoing SMS messages</string>

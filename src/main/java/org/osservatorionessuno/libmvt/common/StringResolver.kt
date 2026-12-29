@@ -22,7 +22,9 @@ class JvmMapStringResolver(
     constructor() : this(loadDefaultStrings())
 
     override fun get(name: String): String {
-        return jvmStrings[name] ?: ""
+        // Surface undefined keys as the key itself, so a missing resource is visible
+        // in the report instead of rendering as a blank title/context.
+        return jvmStrings[name] ?: name
     }
 
     companion object {
@@ -72,4 +74,3 @@ class JvmMapStringResolver(
         }
     }
 }
-
