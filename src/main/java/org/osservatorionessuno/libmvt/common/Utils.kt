@@ -516,4 +516,10 @@ object Utils {
         """^0x[0-9a-fA-F]+:\s*((?:[0-9a-fA-F]{8}\s*){1,4})(?:'.*')?\s*$""",
     )
     private val WHITESPACE = Regex("\\s+")
+
+    /** OEM preload layout: `/data/app/<Name>/<Name>.apk` (directory named after the APK). */
+    private val PRELOADED_APK = Regex("/data/app/([^/~]+)/\\1\\.apk")
+
+    @JvmStatic
+    fun isPreloadedApkPath(path: String): Boolean = PRELOADED_APK.matches(path)
 }
