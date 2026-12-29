@@ -3,7 +3,7 @@ package org.osservatorionessuno.libmvt.common.logging
 object LogUtils {
 
     @Volatile
-    private var debugEnabled: Boolean = false
+    private var debugEnabled: Boolean = !System.getenv("LIBMVT_DEBUG").isNullOrBlank()
 
     @Volatile
     private var logger: LibmvtLogger = StdoutLibmvtLogger()

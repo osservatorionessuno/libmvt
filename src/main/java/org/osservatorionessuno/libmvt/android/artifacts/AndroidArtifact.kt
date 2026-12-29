@@ -97,7 +97,7 @@ abstract class AndroidArtifact : Artifact() {
                         block.accept(line)
                     }
                 } else {
-                    if (line.contains("-".repeat(79))) {
+                    if (line.contains(SECTION_DELIMITER)) {
                         break
                     }
                     block.accept(line)
@@ -111,5 +111,10 @@ abstract class AndroidArtifact : Artifact() {
     @Throws(IOException::class)
     protected fun extractDumpsysSection(content: InputStream, startPrefix: String, block: (String) -> Unit): Boolean {
         return extractDumpsysSection(content, startPrefix, Consumer { block(it) })
+    }
+
+    private companion object {
+        /** The 79-dash delimiter dumpsys prints between service sections. */
+        val SECTION_DELIMITER = "-".repeat(79)
     }
 }

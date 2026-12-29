@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -311,6 +312,104 @@ public class IndicatorsTest {
         Indicators indicators = load("app.stix2", stixPattern("app:id", "com.foo"));
         assertTrue(indicators.matchString("com.foo.bar", APP_ID).isEmpty());
         assertFalse(indicators.matchString("com.foo", APP_ID).isEmpty());
+    }
+
+    @Test
+    public void directoryIndicatorMatchesFilesInside() throws Exception {
+        Indicators indicators = load("dir.stix2", stixPattern("file:path", "/data/local/tmp/wd/"));
+        // The directory itself (files.json lists it without a trailing slash) and anything under it.
+        for (String p : new String[]{
+                "/data/local/tmp/wd/",
+                "/data/local/tmp/wd",
+                "/data/local/tmp/wd/fs.db",
+                "/data/local/tmp/wd/payload.dex",
+                "/data/local/tmp/wd/Payload.dex",
+                "/data/local/tmp/wd/1.dex",
+                "/data/local/tmp/wd/.hidden",
+                "/data/local/tmp/wd/_cache",
+                "/data/local/tmp/wd/sub/x",
+        }) {
+            assertEquals(1, indicators.matchString(p, FILE_PATH).size(), p);
+        }
+        // A sibling directory or file whose name starts with the same letters is a different path.
+        for (String p : new String[]{
+                "/data/local/tmp/wdx/fs.db",
+                "/data/local/tmp/wd.bak",
+                "/data/local/tmp/wd2",
+        }) {
+            assertTrue(indicators.matchString(p, FILE_PATH).isEmpty(), p);
+        }
+    }
+
+    @Test
+    public void filePathIndicatorMatchesWholeComponentOnly() throws Exception {
+        Indicators indicators = load("file.stix2", stixPattern("file:path", "/private/var/tmp/hooker"));
+        assertFalse(indicators.matchString("/private/var/tmp/hooker", FILE_PATH).isEmpty());
+        assertFalse(indicators.matchString("sh /private/var/tmp/hooker --daemon", FILE_PATH).isEmpty());
+        assertFalse(indicators.matchString("/private/var/tmp/hooker/x", FILE_PATH).isEmpty());
+        assertTrue(indicators.matchString("/private/var/tmp/hookers", FILE_PATH).isEmpty());
+        assertTrue(indicators.matchString("/private/var/tmp/hooker2", FILE_PATH).isEmpty());
+        assertTrue(indicators.matchString("/private/var/tmp/hooker.plist", FILE_PATH).isEmpty());
+        assertTrue(indicators.matchString("x/private/var/tmp/hooker", FILE_PATH).isEmpty());
+    }
+
+    @Test
+    public void bundledFilePathIndicatorsMatchThemselvesAndDirectoriesTheirFiles() throws Exception {
+        Indicators indicators = new Indicators();
+        indicators.loadFromDirectory(Paths.get("src", "test", "resources", "iocs").toFile());
+        Path fixture = Paths.get("src", "test", "resources", "iocs", "bundled_file_paths.json");
+        String json = new String(Files.readAllBytes(fixture), StandardCharsets.UTF_8);
+        List<String> paths = mvtFilePaths(json);
+        assertEquals(49, paths.size());
+        for (String path : paths) {
+            assertFalse(indicators.matchString(path, FILE_PATH).isEmpty(), path);
+            // Every bundled path folds the same either way, so the folding change is a no-op for it.
+            assertEquals(path.toLowerCase(java.util.Locale.ROOT), Indicators.foldPerChar(path), path);
+            if (path.endsWith("/")) {
+                assertFalse(indicators.matchString(path + "file.txt", FILE_PATH).isEmpty(), path);
+            }
+        }
+    }
+
+    @Test
+    public void dottedCapitalIIndicatorMatchesItselfAndPlainI() throws Exception {
+        String name = "\u0130stanbul.apk";
+        Indicators indicators = load("tr.stix2", stixPattern("file:name", name));
+        assertEquals(1, indicators.matchString(name, FILE_NAME).size());
+        assertEquals(1, indicators.matchString("istanbul.apk", FILE_NAME).size());
+        assertEquals(1, indicators.matchString("\u0130STANBUL.APK", FILE_NAME).size());
+    }
+
+    @Test
+    public void dottedCapitalIFilePathIndicatorMatchesItselfAndPlainI() throws Exception {
+        Indicators indicators = load("trp.stix2", stixPattern("file:path", "/sdcard/\u0130ndir/payload.apk"));
+        assertEquals(1, indicators.matchString("/sdcard/\u0130ndir/payload.apk", FILE_PATH).size());
+        assertEquals(1, indicators.matchString("/sdcard/indir/payload.apk", FILE_PATH).size());
+    }
+
+    @Test
+    public void dottedCapitalIDomainIndicatorMatchesItselfAndPlainI() throws Exception {
+        Indicators indicators = load("trd.stix2", stixPattern("domain-name:value", "\u0130stanbul.example"));
+        assertEquals(1, indicators.matchString("\u0130stanbul.example", DOMAIN).size());
+        assertEquals(1, indicators.matchString("istanbul.example", DOMAIN).size());
+    }
+
+    @Test
+    public void finalSigmaIndicatorMatchesItselfAndPlainSigma() throws Exception {
+        Indicators indicators = load("gr.stix2", stixPattern("file:name", "\u039f\u0394\u039f\u03a3"));
+        assertEquals(1, indicators.matchString("\u039f\u0394\u039f\u03a3", FILE_NAME).size());
+        assertEquals(1, indicators.matchString("\u03bf\u03b4\u03bf\u03c3", FILE_NAME).size());
+    }
+
+    /** The `file:path` values of an MVT-style indicator file (one list of strings). */
+    private static List<String> mvtFilePaths(String json) {
+        org.json.JSONArray array = new org.json.JSONObject(json)
+                .getJSONArray("indicators")
+                .getJSONObject(0)
+                .getJSONArray("file:path");
+        List<String> paths = new java.util.ArrayList<>();
+        for (int i = 0; i < array.length(); i++) paths.add(array.getString(i));
+        return paths;
     }
 
     private static final String STIX_WITH_RELATIONSHIP =

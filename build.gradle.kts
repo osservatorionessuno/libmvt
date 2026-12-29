@@ -1,3 +1,6 @@
+import org.gradle.api.tasks.compile.JavaCompile
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     application
@@ -60,6 +63,9 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
     sourceSets.main {
         // Tell Gradle which task produces this directory to avoid implicit-dependency validation errors.
         kotlin.srcDir(
@@ -75,6 +81,10 @@ tasks.compileKotlin {
 java {
     withSourcesJar()
     withJavadocJar()
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
 }
 
 tasks.named<Jar>("sourcesJar") {
@@ -101,4 +111,3 @@ tasks.test {
         showStandardStreams = true
     }
 }
-

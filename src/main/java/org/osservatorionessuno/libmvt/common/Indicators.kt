@@ -58,7 +58,11 @@ class Indicators {
         }
         for (type in SUBSTRING_MATCH_TYPES) {
             val builder = Trie.builder().ignoreCase()
-            trieBuilders[type] = if (type == IndicatorType.DOMAIN) builder else builder.onlyWholeWords()
+            // DOMAIN and FILE_PATH apply their own boundary checks in matchString
+            // onlyWholeWords would look at the neighbouring text characters without knowing the path shape
+            // (e.g. it drops a directory indicator ending in '/' before a file name).
+            val ownBoundary = type == IndicatorType.DOMAIN || type == IndicatorType.FILE_PATH
+            trieBuilders[type] = if (ownBoundary) builder else builder.onlyWholeWords()
         }
     }
 
@@ -245,9 +249,18 @@ class Indicators {
     private fun addKeyword(type: IndicatorType, value: String?, malware: String?) {
         if (value == null || value.trim().isEmpty()) return
         val byKeyword = malwareByKeyword[type] ?: return
-        val keyword = value.lowercase()
-        val families = byKeyword.getOrPut(keyword) {
-            trieBuilders[type]?.addKeyword(keyword)
+        val keyword = if (SUBSTRING_MATCH_TYPES.contains(type)) {
+            foldPerChar(value)
+        } else {
+            value.lowercase()
+        }
+        var key = keyword
+        if (type == IndicatorType.FILE_PATH) {
+            val stripped = trimTrailingSlashes(key)
+            if (stripped.isNotEmpty()) key = stripped
+        }
+        val families = byKeyword.getOrPut(key) {
+            trieBuilders[type]?.addKeyword(key)
             LinkedHashSet()
         }
         if (!malware.isNullOrEmpty()) {
@@ -281,6 +294,7 @@ class Indicators {
         val detections = mutableListOf<Detection>()
         for (e in trie.parseText(s)) {
             if (type == IndicatorType.DOMAIN && !atHostBoundary(s, e.start, e.end)) continue
+            if (type == IndicatorType.FILE_PATH && !atPathBoundary(s, e.start, e.end)) continue
             addDetections(detections, byKeyword[e.keyword], type, s)
         }
         val apexTrie = wwwApexTrie
@@ -491,5 +505,34 @@ class Indicators {
 
         private fun isHostChar(c: Char): Boolean =
             c.isLetterOrDigit() || c == '-' || c == '_'
+
+        private fun isPathNameChar(c: Char): Boolean =
+            c.isLetterOrDigit() || c == '.' || c == '_' || c == '-'
+
+        private fun atPathBoundary(s: String, start: Int, end: Int): Boolean {
+            if (start > 0 && isPathNameChar(s[start - 1])) return false
+            val next = end + 1
+            return next >= s.length || !isPathNameChar(s[next])
+        }
+
+        private fun trimTrailingSlashes(s: String): String {
+            var end = s.length
+            while (end > 0 && s[end - 1] == '/') end--
+            return s.substring(0, end)
+        }
+
+        /**
+         * Lowercase one char at a time, exactly as the Aho-Corasick matcher folds the scanned text.
+         * `String.lowercase()` could differ and would make the
+         * trie keyword a string the folded text can never produce.
+         */
+        @JvmStatic
+        fun foldPerChar(s: String): String {
+            val chars = CharArray(s.length)
+            for (i in chars.indices) {
+                chars[i] = s[i].lowercaseChar()
+            }
+            return String(chars)
+        }
     }
 }

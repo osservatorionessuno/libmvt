@@ -1,7 +1,5 @@
 package org.osservatorionessuno.libmvt.common
 
-// Shortener domain list ported from mvt-project/mvt (src/mvt/common/url.py), MVT License 1.1.
-
 object UrlShorteners {
 
     private val SHORTENER_DOMAINS = setOf(

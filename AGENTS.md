@@ -6,6 +6,7 @@ Do not create complex and huge features without first requiring a Threat Model a
 ## What this repo is
 
 Kotlin/Java library that scans AndroidQF-style acquisitions based on [MVT](https://docs.mvt.re/).
+Kotlin library that scans AndroidQF-style acquisitions based on [MVT](https://docs.mvt.re/).
 Used by **Bugbane** and as a **standalone CLI**.
 It is not an Android app: no `Context`, no Bugbane UI deps in the library.
 
@@ -37,6 +38,8 @@ Register new artifact modules in `ArtifactModuleRegistry` and declare `paths()` 
 4. Shortest correct diff. No new abstractions unless requested.
 5. Kotlin and Java coexist; match the language of the neighboring code but prefer Kotlin for new stuff.
 6. Non-trivial logic leaves one small runnable check (existing JUnit + fixtures style).
+5. Non-trivial logic leaves one small runnable check (existing JUnit + fixtures style).
+6. All code must be Kotlin and Kotlin Multi Platform whenrever possible. Keep Java dependencies as little as possible
 
 ## Logging and stdout
 
@@ -63,7 +66,6 @@ Peak memory must not scale with artifact size:
 - Every matching module gets its own input; only that module reads the stream.
 - Fresh module instance per parse; findings are merged afterward.
 - A module that throws is logged and reported; the acquisition continues with what was found.
-- One corrupted record/line must not abort the artifact: parse it inside `perRecord { ... }` so the rest is still read; skipped records are counted (`skippedRecords`) and surfaced as `ARTIFACT_PARSE_FAILED` by the runner.
 - `SKIP_FILES` and paths under `tmp/` are ignored.
 - Nested bugreport zip entries are expanded and analyzed like a zip archive.
 - Parse failure does not mean clean acquisition: surface `ARTIFACT_PARSE_FAILED` so missing coverage is visible.
